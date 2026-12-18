@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#4f46e5">
+<title>الخدمة الاجتماعية - الفرقة الأولى</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1e1b4b;--ind:#4f46e5;--cor:#ff6b6b;--teal:#14b8a6;--sun:#f59e0b;--bg:#f4f3ff;--mut:#6b6a85}
+*{box-sizing:border-box;margin:0}
+body{font-family:Cairo,Tahoma,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:76px;line-height:1.7}
+header{background:linear-gradient(135deg,var(--ind),var(--teal));color:#fff;padding:18px 16px 22px;border-radius:0 0 28px 28px}
+header b{font-size:20px;font-weight:800;display:block}
+header span{font-size:13px;opacity:.9}
+main{padding:16px;max-width:640px;margin:auto}
+h2{font-size:17px;font-weight:800;margin:18px 0 8px}
+.card{background:#fff;border-radius:18px;padding:14px;margin-bottom:12px;box-shadow:0 2px 10px rgba(79,70,229,.08);position:relative}
+.card h3{font-size:16px;margin:6px 0 2px}
+.card p{font-size:14px;white-space:pre-wrap;color:#33315c}
+.card small{display:block;color:var(--mut);margin-top:8px;font-size:12px}
+.due{color:var(--cor)!important;font-weight:600}
+.b{display:inline-block;font-size:12px;font-weight:600;color:#fff;border-radius:20px;padding:1px 10px;margin-inline-end:6px}
+.announcement{background:var(--sun)}.assignment{background:var(--cor)}.research{background:var(--teal)}.lecture{background:var(--ind)}
+.sub{font-size:12px;color:var(--mut)}
+.btn{display:inline-block;background:var(--ind);color:#fff;border:0;border-radius:12px;padding:9px 16px;font:600 14px Cairo,sans-serif;margin-top:8px;text-decoration:none;cursor:pointer}
+.btn.alt{background:var(--teal)}.btn.red{background:var(--cor)}.btn.ghost{background:#e8e6ff;color:var(--ind)}
+.del{position:absolute;top:10px;left:10px;background:none;border:0;color:var(--cor);font:600 12px Cairo;cursor:pointer}
+input,select,textarea{width:100%;font:14px Cairo,sans-serif;padding:10px 12px;border:1.5px solid #d9d6ff;border-radius:12px;margin:5px 0;background:#fff;color:var(--ink)}
+textarea{min-height:80px}
+label{font-size:13px;color:var(--mut);display:block;margin-top:6px}
+input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:3px solid var(--sun);outline-offset:1px}
+nav{position:fixed;bottom:0;right:0;left:0;background:#fff;display:flex;justify-content:space-around;padding:8px 4px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(30,27,75,.1)}
+nav button{flex:1;background:none;border:0;font:600 12px Cairo;color:var(--mut);padding:4px;cursor:pointer}
+nav button.on{color:var(--ind)}
+nav button i{display:block;font-style:normal;font-size:20px}
+.empty{color:var(--mut);text-align:center;padding:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.chip{border:0;border-radius:20px;padding:5px 14px;background:#e8e6ff;color:var(--ind);font:600 13px Cairo;cursor:pointer}
+.chip.on{background:var(--ind);color:#fff}
+.center{max-width:420px;margin:40px auto;padding:0 16px}
+.center h1{font-size:26px;font-weight:800;margin-bottom:4px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.chk{display:inline-flex;align-items:center;gap:4px;margin-inline-end:12px;color:var(--ink)}.chk input{width:auto}
+</style>
+</head>
+<body>
+<div id="app"><p class="empty">جاري التحميل...</p></div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,updateDoc,deleteDoc,addDoc,collection,getDocs,query,where,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig={
+  apiKey:"AIzaSyAQ3Y5o6SfoyvE2YD_g8qyCuSirHtU75dY",
+  authDomain:"khidma-app-93281.firebaseapp.com",
+  projectId:"khidma-app-93281",
+  storageBucket:"khidma-app-93281.firebasestorage.app",
+  messagingSenderId:"693705095203",
+  appId:"1:693705095203:web:c37cc9d559a4ee43929996"
+};
+const ADMIN="oa33oa550@gmail.com";
+const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb);
+const $=s=>document.querySelector(s),app=$("#app"),W=window;
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const T={announcement:"📢 إعلان",assignment:"📝 تكليف",research:"🔬 بحث",lecture:"🎓 محاضرة"};
+const M={pdf:"📄 فتح ملف PDF",audio:"🎧 استماع للشرح",video:"🎬 مشاهدة الفيديو",link:"🔗 فتح الرابط"};
+let U=null,P=null,subjects=[],posts=[],tab="home",curSub=null,curType="all";
+const isMgr=()=>P&&(P.role==="admin"||P.role==="leader");
+const err=e=>alert("تعذر تنفيذ العملية: "+(e.code||e.message));
+const subName=id=>subjects.find(s=>s.id===id)?.name||"";
+const dt=p=>p.createdAt?.seconds?new Date(p.createdAt.seconds*1000).toLocaleDateString("ar-EG"):"";
+const okUrl=u=>/^https?:\/\//i.test(u||"");
+const sortNew=a=>a.sort((x,y)=>(y.createdAt?.seconds||0)-(x.createdAt?.seconds||0));
+
+/* ---------- تسجيل الدخول ---------- */
+function loginView(){
+  app.innerHTML=`<div class="center"><h1>🎓 أهلاً بيك</h1><p class="sub">تطبيق الفرقة الأولى - الخدمة الاجتماعية</p>
+  <div class="card" style="margin-top:20px"><input id="em" type="email" placeholder="البريد الإلكتروني" dir="ltr" autocomplete="email">
+  <input id="pw" type="password" placeholder="كلمة المرور (6 أحرف على الأقل)" dir="ltr" autocomplete="current-password">
+  <button class="btn" onclick="doLogin()">دخول</button> <button class="btn alt" onclick="doSignup()">إنشاء حساب جديد</button>
+  <p style="margin-top:12px"><button class="btn ghost" onclick="doGoogle()">الدخول بحساب جوجل</button></p>
+  <p style="margin-top:8px"><button class="chip" onclick="doReset()">نسيت كلمة المرور</button></p></div></div>`;
+}
+W.doLogin=()=>signInWithEmailAndPassword(auth,$("#em").value.trim(),$("#pw").value).catch(err);
+W.doSignup=()=>createUserWithEmailAndPassword(auth,$("#em").value.trim(),$("#pw").value).catch(err);
+W.doGoogle=()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(err);
+W.doReset=()=>{const e=$("#em").value.trim();if(!e)return alert("اكتب بريدك الإلكتروني أولاً");sendPasswordResetEmail(auth,e).then(()=>alert("تم إرسال رابط إعادة كلمة المرور على بريدك")).catch(err)};
+W.logout=()=>signOut(auth);
+
+function regView(){
+  app.innerHTML=`<div class="center"><h1>👋 كمّل بياناتك</h1><p class="sub">خطوة واحدة وتبدأ</p><div class="card" style="margin-top:16px">
+  <input id="rn" placeholder="الاسم الثلاثي"><input id="rp" type="tel" placeholder="رقم الموبايل" dir="ltr">
+  <select id="rh"><option value="">اختر المدرج</option>${[1,2,3,4].map(n=>`<option value="${n}">مدرج ${n}</option>`).join("")}</select>
+  <input id="rc" placeholder="الكود السري للمدرج (من المقرر)" dir="ltr">
+  <button class="btn" onclick="doReg()">تسجيل</button> <button class="btn ghost" onclick="logout()">خروج</button></div></div>`;
+}
+W.doReg=async()=>{
+  const name=$("#rn").value.trim(),phone=$("#rp").value.trim(),hall=+$("#rh").value,code=$("#rc").value.trim();
+  if(!name||!phone||!hall||!code)return alert("اكتب كل البيانات");
+  const d={name,phone,email:U.email||"",hall,code,role:"student",approved:false,createdAt:serverTimestamp()};
+  try{await setDoc(doc(db,"users",U.uid),d);P=d;pendingView()}catch(e){alert("الكود السري غير صحيح أو حدث خطأ. راجع الكود مع المقرر.")}
+};
+function pendingView(){
+  app.innerHTML=`<div class="center"><h1>⏳ بانتظار الموافقة</h1><p class="sub">تم تسجيلك. المقرر هيراجع بياناتك ويفعّل حسابك.</p>
+  <p><button class="btn" onclick="location.reload()">تحديث</button> <button class="btn ghost" onclick="logout()">خروج</button></p></div>`;
+}
+
+/* ---------- تحميل البيانات ---------- */
+async function load(){
+  const sAll=(await getDocs(collection(db,"subjects"))).docs.map(d=>({id:d.id,...d.data()}));
+  subjects=P.role==="admin"?sAll:sAll.filter(s=>(s.halls||[]).includes(P.hall));
+  const q=P.role==="admin"?collection(db,"posts"):query(collection(db,"posts"),where("hall","in",[P.hall,0]));
+  posts=sortNew((await getDocs(q)).docs.map(d=>({id:d.id,...d.data()})));
+}
+function card(p){
+  return `<div class="card"><span class="b ${p.type}">${T[p.type]||""}</span><span class="sub">${esc(subName(p.subjectId))}</span>
+  <h3>${esc(p.title)}</h3>${p.body?`<p>${esc(p.body)}</p>`:""}${p.due?`<p class="due">⏰ آخر موعد: ${esc(p.due)}</p>`:""}
+  ${okUrl(p.url)?`<a class="btn" target="_blank" rel="noopener" href="${esc(p.url)}">${M[p.mediaType]||M.link}</a>`:""}
+  <small>${dt(p)} - ${esc(p.authorName||"")} - ${p.hall?"مدرج "+p.hall:"كل المدرجات"}</small>
+  ${isMgr()?`<button class="del" onclick="delPost('${p.id}')">حذف</button>`:""}</div>`;
+}
+W.delPost=async id=>{if(!confirm("حذف هذا المنشور؟"))return;try{await deleteDoc(doc(db,"posts",id));posts=posts.filter(p=>p.id!==id);render()}catch(e){err(e)}};
+
+/* ---------- الشاشات ---------- */
+function shell(inner){
+  const role=P.role==="admin"?"الأدمن":P.role==="leader"?"مقرر مدرج "+P.hall:"مدرج "+P.hall;
+  const tabs=[["home","📢","الإعلانات"],["subjects","📚","المواد"],...(isMgr()?[["manage","⚙️","الإدارة"]]:[]),["me","👤","حسابي"]];
+  app.innerHTML=`<header><b>🎓 الخدمة الاجتماعية</b><span>${esc(P.name)} - ${role}</span></header><main>${inner}</main>
+  <nav>${tabs.map(t=>`<button class="${tab===t[0]?"on":""}" onclick="go('${t[0]}')"><i>${t[1]}</i>${t[2]}</button>`).join("")}</nav>`;
+}
+W.go=t=>{tab=t;curSub=null;curType="all";render()};
+function render(){({home,subjects:subjectsView,manage,me})[tab]()}
+function home(){
+  const today=new Date().toISOString().slice(0,10);
+  const ann=posts.filter(p=>p.type==="announcement");
+  const soon=posts.filter(p=>p.type!=="announcement"&&p.due&&p.due>=today).sort((a,b)=>a.due>b.due?1:-1);
+  shell(`<h2>📢 آخر الإعلانات</h2>${ann.map(card).join("")||'<p class="empty">مفيش إعلانات حالياً</p>'}
+  <h2>⏰ مواعيد التسليم القادمة</h2>${soon.map(card).join("")||'<p class="empty">مفيش مواعيد قريبة</p>'}`);
+}
+function subjectsView(){
+  if(!curSub){
+    return shell(`<h2>📚 موادك</h2>${subjects.map(s=>`<div class="card" onclick="openSub('${s.id}')" style="cursor:pointer"><h3>${esc(s.name)}</h3><small>${posts.filter(p=>p.subjectId===s.id).length} منشور</small></div>`).join("")||'<p class="empty">لسه المواد ما اتضافتش</p>'}`);
+  }
+  const list=posts.filter(p=>p.subjectId===curSub&&(curType==="all"||p.type===curType));
+  const chips=[["all","الكل"],["lecture","المحاضرات"],["assignment","التكليفات"],["research","الأبحاث"],["announcement","الإعلانات"]];
+  shell(`<button class="chip" onclick="openSub(null)">رجوع للمواد</button><h2>${esc(subName(curSub))}</h2>
+  <div class="chips">${chips.map(c=>`<button class="chip ${curType===c[0]?"on":""}" onclick="setType('${c[0]}')">${c[1]}</button>`).join("")}</div>
+  ${list.map(card).join("")||'<p class="empty">مفيش منشورات هنا لسه</p>'}`);
+}
+W.openSub=id=>{curSub=id;curType="all";render()};
+W.setType=t=>{curType=t;render()};
+
+function me(){
+  shell(`<h2>👤 حسابي</h2><div class="card"><label>الاسم</label><input id="mn" value="${esc(P.name)}"><label>رقم الموبايل</label><input id="mp" value="${esc(P.phone)}" dir="ltr">
+  <p class="sub">${esc(U.email||"")}</p><button class="btn" onclick="saveMe()">حفظ</button> <button class="btn red" onclick="logout()">تسجيل خروج</button></div>`);
+}
+W.saveMe=async()=>{try{const d={name:$("#mn").value.trim(),phone:$("#mp").value.trim()};await updateDoc(doc(db,"users",U.uid),d);Object.assign(P,d);alert("تم الحفظ");render()}catch(e){err(e)}};
+
+/* ---------- الإدارة ---------- */
+async function manage(){
+  const adm=P.role==="admin";
+  const subOpts=subjects.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join("");
+  const hallOpts=adm?`<option value="0">كل المدرجات</option>`+[1,2,3,4].map(n=>`<option value="${n}">مدرج ${n}</option>`).join(""):`<option value="${P.hall}">مدرج ${P.hall}</option>`;
+  let h=`<h2>➕ نشر جديد</h2><div class="card">
+  <select id="f_sub"><option value="">بدون مادة (إعلان عام)</option>${subOpts}</select>
+  <select id="f_type">${Object.entries(T).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select>
+  <select id="f_hall">${hallOpts}</select>
+  <input id="f_title" placeholder="العنوان"><textarea id="f_body" placeholder="التفاصيل (اختياري)"></textarea>
+  <select id="f_media">${Object.entries(M).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select>
+  <input id="f_url" placeholder="رابط الملف (درايف أو يوتيوب)" dir="ltr"><label>آخر موعد (اختياري)</label><input id="f_due" type="date">
+  <button class="btn" onclick="pub()">نشر</button></div><h2>🧑‍🎓 طلاب بانتظار الموافقة</h2><div id="pend"><p class="empty">جاري التحميل...</p></div>`;
+  if(adm)h+=`<h2>🔎 البحث عن مستخدم</h2><div class="card"><input id="s_em" placeholder="البريد الإلكتروني" dir="ltr"><button class="btn" onclick="findUser()">بحث</button><div id="s_res"></div></div>
+  <h2>📚 المواد</h2><div class="card"><input id="n_sub" placeholder="اسم المادة"><div>${[1,2,3,4].map(n=>`<label class="chk"><input type="checkbox" class="n_h" value="${n}">مدرج ${n}</label>`).join("")}</div>
+  <button class="btn" onclick="addSub()">إضافة مادة</button></div>
+  ${subjects.map(s=>`<div class="card"><b>${esc(s.name)}</b> <small>مدرجات: ${(s.halls||[]).join("، ")}</small><button class="del" onclick="delSub('${s.id}')">حذف</button></div>`).join("")}
+  <h2>🔑 أكواد المدرجات</h2><div class="card" id="codes">جاري التحميل...</div>`;
+  shell(h);
+  try{
+    const q=adm?query(collection(db,"users"),where("approved","==",false)):query(collection(db,"users"),where("hall","==",P.hall),where("approved","==",false));
+    const us=(await getDocs(q)).docs.slice(0,50);
+    $("#pend").innerHTML=us.map(d=>{const u=d.data();return `<div class="card"><b>${esc(u.name)}</b><p>${esc(u.phone)} - ${esc(u.email)}</p><small>مدرج ${u.hall}</small>
+    <button class="btn alt" onclick="approve('${d.id}')">قبول</button> <button class="btn red" onclick="rejectU('${d.id}')">رفض</button></div>`}).join("")||'<p class="empty">مفيش طلبات جديدة</p>';
+  }catch(e){$("#pend").innerHTML='<p class="empty">تعذر تحميل الطلبات</p>'}
+  if(adm){
+    const cs=await Promise.all([1,2,3,4].map(n=>getDoc(doc(db,"halls",String(n)))));
+    $("#codes").innerHTML=cs.map((c,i)=>`<label>مدرج ${i+1}</label><input class="hc" dir="ltr" value="${esc(c.exists()?c.data().code:"")}">`).join("")+`<button class="btn" onclick="saveCodes()">حفظ الأكواد</button>`;
+  }
+}
+W.pub=async()=>{
+  const title=$("#f_title").value.trim();if(!title)return alert("اكتب العنوان");
+  const url=$("#f_url").value.trim();if(url&&!okUrl(url))return alert("الرابط لازم يبدأ بـ https://");
+  const d={subjectId:$("#f_sub").value,type:$("#f_type").value,hall:+$("#f_hall").value,title,body:$("#f_body").value.trim(),url,mediaType:$("#f_media").value,due:$("#f_due").value,authorName:P.name,createdAt:serverTimestamp()};
+  try{const r=await addDoc(collection(db,"posts"),d);posts.unshift({id:r.id,...d,createdAt:{seconds:Date.now()/1000}});alert("تم النشر");tab="home";render()}catch(e){err(e)}
+};
+W.approve=async id=>{try{await updateDoc(doc(db,"users",id),{approved:true});manage()}catch(e){err(e)}};
+W.rejectU=async id=>{if(!confirm("رفض وحذف هذا الطلب؟"))return;try{await deleteDoc(doc(db,"users",id));manage()}catch(e){err(e)}};
+W.findUser=async()=>{
+  const e=$("#s_em").value.trim().toLowerCase();if(!e)return;
+  try{
+    const r=(await getDocs(query(collection(db,"users"),where("email","==",e)))).docs;
+    $("#s_res").innerHTML=r.map(d=>{const u=d.data();return `<div class="card"><b>${esc(u.name)}</b><p>${esc(u.phone)}</p>
+    <select id="r_${d.id}"><option value="student" ${u.role==="student"?"selected":""}>طالب</option><option value="leader" ${u.role==="leader"?"selected":""}>مقرر</option></select>
+    <select id="h_${d.id}">${[1,2,3,4].map(n=>`<option value="${n}" ${u.hall===n?"selected":""}>مدرج ${n}</option>`).join("")}</select>
+    <button class="btn" onclick="saveRole('${d.id}')">حفظ</button></div>`}).join("")||'<p class="empty">مفيش مستخدم بالإيميل ده</p>';
+  }catch(x){err(x)}
+};
+W.saveRole=async id=>{try{await updateDoc(doc(db,"users",id),{role:$("#r_"+id).value,hall:+$("#h_"+id).value,approved:true});alert("تم الحفظ")}catch(e){err(e)}};
+W.addSub=async()=>{
+  const name=$("#n_sub").value.trim(),halls=[...document.querySelectorAll(".n_h:checked")].map(x=>+x.value);
+  if(!name||!halls.length)return alert("اكتب اسم المادة واختر مدرج واحد على الأقل");
+  try{await addDoc(collection(db,"subjects"),{name,halls});await load();manage()}catch(e){err(e)}
+};
+W.delSub=async id=>{if(!confirm("حذف المادة؟"))return;try{await deleteDoc(doc(db,"subjects",id));await load();manage()}catch(e){err(e)}};
+W.saveCodes=async()=>{try{await Promise.all([...document.querySelectorAll(".hc")].map((x,i)=>setDoc(doc(db,"halls",String(i+1)),{code:x.value.trim()})));alert("تم حفظ الأكواد")}catch(e){err(e)}};
+
+/* ---------- البداية ---------- */
+onAuthStateChanged(auth,async u=>{
+  U=u;P=null;
+  if(!u)return loginView();
+  try{
+    const s=await getDoc(doc(db,"users",u.uid));
+    if(s.exists())P=s.data();
+    else if(u.email===ADMIN&&u.emailVerified){
+      P={name:u.displayName||"الأدمن",phone:"",email:u.email,hall:1,code:"",role:"admin",approved:true,createdAt:serverTimestamp()};
+      await setDoc(doc(db,"users",u.uid),P);
+    }else return regView();
+    if(!P.approved)return pendingView();
+    await load();tab="home";render();
+  }catch(e){err(e);loginView()}
+});
+</script>
+</body>
+</html>
