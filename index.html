@@ -111,6 +111,15 @@ details{margin-top:6px;font-size:13px;color:var(--ink)}summary{cursor:pointer;fo
 .stu-tbl{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
 .stu-tbl th,.stu-tbl td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:start;word-break:break-word}
 .stu-tbl th{background:var(--soft);color:var(--indtxt)}
+/* ---------- الشكل الخاص ---------- */
+body.vip{--ind:#9d2c5a;--teal:#d9679a;--indtxt:#9d2c5a;--soft:#fbe4ef;--line:#f1c6da;--card:#fff;--veil:rgba(255,240,247,.55)}
+html[data-theme=dark] body.vip{--indtxt:#ffa8cd;--soft:#4a2239;--line:#6d3353;--card:#2a1622;--veil:rgba(28,10,20,.68)}
+body.vip::before{content:"";position:fixed;top:0;left:0;width:100%;height:100vh;height:100lvh;z-index:-1;background:linear-gradient(var(--veil),var(--veil)),var(--vipimg) 55% center/cover no-repeat}
+body.vip header{min-height:230px;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(transparent 55%,rgba(60,8,32,.85)),var(--vipimg) center 30%/cover;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+body.vip .card,body.vip .msgs,body.vip nav{background:color-mix(in srgb,var(--card) 84%,transparent)}
+body.vip .card{border:1px solid var(--line);backdrop-filter:blur(4px)}
+body.vip main>h2,body.vip #homeList>h2,body.vip #rbox>h2{width:fit-content;background:var(--card);border-radius:20px;padding:2px 14px}
+body.vip .empty,body.vip main>.sub{background:color-mix(in srgb,var(--card) 84%,transparent);border-radius:12px}
 </style>
 </head>
 <body>
@@ -130,6 +139,7 @@ const firebaseConfig={
   appId:"1:693705095203:web:c37cc9d559a4ee43929996"
 };
 const SUPER_ADMIN="oa33oa550@gmail.com";
+const VIP_EMAIL="sh08662681@gmail.com";
 const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb);
 const $=s=>document.querySelector(s),app=$("#app"),W=window;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -170,6 +180,92 @@ const subName=id=>subjects.find(s=>s.id===id)?.name||"";
 const dt=p=>p.createdAt?.seconds?new Date(p.createdAt.seconds*1000).toLocaleDateString("ar-EG"):"";
 const okUrl=u=>/^https?:\/\//i.test(u||"");
 const sortNew=a=>a.sort((x,y)=>(y.createdAt?.seconds||0)-(x.createdAt?.seconds||0));
+
+/* ---------- الشكل الخاص (لمن يضيفهم المدير فقط) ---------- */
+let unsubVip=null,vipUrl="",unsubMember=null,vipMember=false;
+const isVip=()=>!!(U&&U.emailVerified&&((U.email||"").toLowerCase()===VIP_EMAIL||vipMember)&&P&&P.approved);
+function watchMember(){
+  if(unsubMember)unsubMember();
+  unsubMember=null;vipMember=false;
+  if(!U.emailVerified)return;
+  unsubMember=onSnapshot(doc(db,"vipMembers",(U.email||"").toLowerCase()),s=>{
+    vipMember=s.exists();applyVip();
+    if(tab!=="manage")render();
+  },()=>{});
+}
+let unsubVipMsg=null,vipMsgs=[],vipMi=0,vipFirstT,vipT;
+const vipNudge=()=>{if(isVip()&&vipMsgs.length&&!document.hidden&&!isNudgeMuted())toast(esc(vipMsgs[vipMi++%vipMsgs.length]))};
+function watchVipMsgs(){
+  if(unsubVipMsg)return;
+  let first=true;
+  unsubVipMsg=onSnapshot(doc(db,"vip","msgs"),s=>{
+    vipMsgs=s.exists()?(s.data().list||[]):[];vipMi=0;
+    if(first){first=false;vipFirstT=setTimeout(vipNudge,4000);vipT=setInterval(vipNudge,300000)}
+  },()=>{unsubVipMsg=null});
+}
+function clearVip(){
+  if(unsubVip){unsubVip();unsubVip=null}
+  if(unsubVipMsg){unsubVipMsg();unsubVipMsg=null}
+  clearTimeout(vipFirstT);clearInterval(vipT);vipMsgs=[];
+  document.body.classList.remove("vip");
+  document.body.style.removeProperty("--vipimg");
+  if(vipUrl){URL.revokeObjectURL(vipUrl);vipUrl=""}
+}
+function applyVip(){
+  if(!isVip())return clearVip();
+  watchVipMsgs();
+  if(unsubVip)return;
+  unsubVip=onSnapshot(doc(db,"vip","banner"),s=>{
+    if(!s.exists()){document.body.classList.remove("vip");return}
+    if(vipUrl)URL.revokeObjectURL(vipUrl);
+    vipUrl=URL.createObjectURL(new Blob([s.data().b.toUint8Array()],{type:"image/jpeg"}));
+    document.body.style.setProperty("--vipimg",`url("${vipUrl}")`);
+    document.body.classList.add("vip");
+  },()=>{unsubVip=null;document.body.classList.remove("vip")});
+}
+const vipCard=()=>`<h2>✨ الشكل الخاص</h2><div class="card">
+  <p class="sub">يظهر فقط للحسابات التي تضيفها هنا.</p>
+  <label>إضافة شخص (بريده في التطبيق)</label><input id="vip_email" type="email" placeholder="name@gmail.com" dir="ltr">
+  <button class="btn" onclick="addVip()">➕ إضافة</button><div id="vip_list"></div>
+  <label>صورة الخلفية (يفضل صورة بالعرض)</label><input type="file" accept="image/*" onchange="pickVipImg(this)">
+  <label>رسائل خاصة تظهر لهم من وقت لآخر (كل رسالة في سطر)</label><textarea id="vip_msgs" placeholder="اكتب رسائلك هنا..."></textarea>
+  <button class="btn" onclick="saveVipMsgs()">💾 حفظ الرسائل</button></div>`;
+async function loadVipList(){
+  const el=$("#vip_list");if(!el)return;
+  try{
+    const extra=(await getDocs(collection(db,"vipMembers"))).docs.map(d=>d.id).filter(e=>e!==VIP_EMAIL);
+    el.innerHTML=[VIP_EMAIL,...extra].map(e=>`<div class="logrow"><span dir="ltr">${esc(e)}</span> ${e===VIP_EMAIL?'<span class="sub">(أساسي)</span>':`<button class="btn red sm" data-e="${esc(e)}" onclick="removeVip(this.dataset.e)">إزالة</button>`}</div>`).join("");
+  }catch(x){el.innerHTML='<p class="empty">تعذر تحميل القائمة. راجع قواعد Firestore.</p>'}
+}
+W.addVip=async()=>{
+  if(!isAdmin())return;
+  const e=$("#vip_email").value.trim().toLowerCase();
+  if(!/^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(e))return alert("اكتب بريد إلكتروني صحيح");
+  try{await setDoc(doc(db,"vipMembers",e),{addedAt:serverTimestamp()});logAct("منح الشكل الخاص",e);$("#vip_email").value="";toast("✨ تمت الإضافة");loadVipList()}catch(x){err(x)}
+};
+W.removeVip=async e=>{
+  if(!isAdmin()||!confirm("إزالة الشكل الخاص من "+e+"؟"))return;
+  try{await deleteDoc(doc(db,"vipMembers",e));logAct("سحب الشكل الخاص",e);loadVipList()}catch(x){err(x)}
+};
+async function loadVipMsgs(){
+  try{const s=await getDoc(doc(db,"vip","msgs")),el=$("#vip_msgs");if(el&&s.exists())el.value=(s.data().list||[]).join("\n")}catch(e){}
+}
+W.saveVipMsgs=async()=>{
+  if(!isAdmin())return;
+  const list=$("#vip_msgs").value.split("\n").map(x=>x.trim()).filter(Boolean).slice(0,30);
+  try{await setDoc(doc(db,"vip","msgs"),{list,updatedAt:serverTimestamp()});logAct("تعديل رسائل الشكل الخاص","");toast("✅ تم حفظ الرسائل")}catch(e){err(e)}
+};
+W.pickVipImg=async el=>{
+  const f=el.files[0];if(!f||!isAdmin())return;
+  try{
+    const blob=await compressImg(f);
+    if(blob.size>900000)throw new Error("الصورة كبيرة، اختر صورة أصغر");
+    await setDoc(doc(db,"vip","banner"),{b:Bytes.fromUint8Array(new Uint8Array(await blob.arrayBuffer())),updatedAt:serverTimestamp()});
+    logAct("تغيير صورة الشكل الخاص","");
+    toast("✅ تم حفظ الصورة");
+  }catch(e){alert("تعذر رفع الصورة: "+(e.code||e.message))}
+  el.value="";
+};
 
 /* ---------- المحفوظات (Bookmarks) ---------- */
 const getBookmarks=()=>{try{return new Set(JSON.parse(localStorage.getItem("bm_posts")||"[]"))}catch(e){return new Set()}};
@@ -351,7 +447,7 @@ W.saveEditPost=async id=>{
 function shell(inner){
   const role=isSuper()?"المدير العام":isAdmin()?(isAllHallsAdmin()?"أدمن كل المدرجات":"أدمن مدرج "+allowedHalls().join("، ")):P.role==="leader"?"مقرر "+(isAllLeader()?"كل المدرجات":"مدرج "+allowedHalls().join("، ")):"مدرج "+P.hall;
   const tabs=[["home","📢","الإعلانات"],["subjects","📚","المواد"],["final","🎯","الفينل"],["chat","💬","الدردشة"],["relig","🕌","الركن"],...(isMgr()?[["manage","⚙️","الإدارة"]]:[]),["me","👤","حسابي"]];
-  app.innerHTML=`<header><b>🎓 الخدمة الاجتماعية</b><span>${esc(P.name)} - ${role}</span></header><main>${inner}</main>
+  app.innerHTML=`<header><b>🎓 الخدمة الاجتماعية</b><span>${esc(P.name)} - ${isVip()?"💎 العضوية الخاصة":role}</span></header><main>${inner}</main>
   <nav>${tabs.map(t=>`<button data-tab="${t[0]}" class="${tab===t[0]?"on":""}" onclick="go('${t[0]}')"><i>${t[1]}</i>${t[2]}</button>`).join("")}</nav>`;
   paintDot();
 }
@@ -435,6 +531,7 @@ async function manage(){
       <label class="sw"><input type="checkbox" ${finalOpen?"checked":""} onchange="toggleFinalOpen(this)"><i></i><span id="finalLbl">${finalOpen?"قسم الفينل مفتوح للطلاب":"قسم الفينل مغلق لحين وقت الفينل"}</span></label>
       <small>عند الإغلاق، سيظهر للطلاب رسالة بأن القسم مغلق لحين موعد الامتحانات النهائية.</small>
     </div>`;
+    h+=vipCard();
   }
 
   if(can("post")){
@@ -506,6 +603,8 @@ async function manage(){
     loadAllStudents(false);
     loadAdminsAndLeaders();
     loadAdminQuestions();
+    loadVipMsgs();
+    loadVipList();
     const cs=await Promise.all(HALLS.map(n=>getDoc(doc(db,"halls",String(n)))));
     $("#codes").innerHTML=cs.map((c,i)=>`<label>مدرج ${HALLS[i]}</label><input class="hc" data-h="${HALLS[i]}" dir="ltr" value="${esc(c.exists()?c.data().code:"")}">`).join("")+`<button class="btn" onclick="saveCodes()">حفظ الأكواد</button>`;
   }
@@ -754,7 +853,7 @@ function paintDot(){
   if(cb){let e=cb.querySelector(".dot");if(chatNewCnt){if(!e){e=document.createElement("em");e.className="dot";cb.appendChild(e)}e.textContent=chatNewCnt}else if(e)e.remove()}
 }
 function watchPosts(){
-  watchLock();watchFinal();watchMentions();watchRelig();watchPolls();watchMe();
+  applyVip();watchMember();watchLock();watchFinal();watchMentions();watchRelig();watchPolls();watchMe();
   if(unsubPosts)unsubPosts();
   firstSnap=true;
   const ah=allowedHalls();
@@ -1308,7 +1407,7 @@ const statsHtml=()=>`<div class="card"><div class="row"><div class="stat"><b>${c
 
 /* ---------- البداية ---------- */
 onAuthStateChanged(auth,async u=>{
-  U=u;P=null;clearInterval(pendT);
+  U=u;P=null;clearInterval(pendT);clearVip();if(unsubMember){unsubMember();unsubMember=null}vipMember=false;
   if(unsubPosts){unsubPosts();unsubPosts=null}
   if(unsubLock){unsubLock();unsubLock=null}
   if(unsubFinal){unsubFinal();unsubFinal=null}
