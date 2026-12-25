@@ -1,6 +1,6 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,doc,getDoc,setDoc,updateDoc,deleteDoc,addDoc,collection,getDocs,query,where,serverTimestamp,onSnapshot,orderBy,limit,getCountFromServer,Bytes} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,doc,getDoc,setDoc,updateDoc,deleteDoc,addDoc,collection,getDocs,query,where,serverTimestamp,writeBatch,deleteField,onSnapshot,orderBy,limit,getCountFromServer,Bytes} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig={
   apiKey:"AIzaSyAQ3Y5o6SfoyvE2YD_g8qyCuSirHtU75dY",
@@ -44,7 +44,7 @@ const allowedHalls=()=>{
 const isAllHallsAdmin=()=>isSuper()||(isAdmin()&&(!P.adminHalls||!P.adminHalls.length||P.adminHalls.includes(0)));
 
 const isAllLeader=()=>!!P&&P.role==="leader"&&(P.adminHalls||[]).includes(0);
-const PERMS=[["post","نشر المنشورات والمواد",true],["attach","إضافة مرفقات (PDF / صور / روابط)",true],["approve","قبول ورفض الطلاب",true],["pin","تثبيت الإعلانات والرسائل",true],["delPost","حذف المنشورات",true],["delMsg","حذف رسائل الدردشة",true],["mention","منشن @الكل",true],["lockChat","قفل وفتح الدردشة",false],["chatLocked","الكتابة أثناء قفل الدردشة",false],["poll","إنشاء استطلاعات الرأي",true],["relig","إدارة الركن الديني",false]];
+const PERMS=[["post","نشر المنشورات والمواد",true],["attach","إضافة مرفقات (PDF / صور / روابط)",true],["approve","قبول ورفض الطلاب",true],["pin","تثبيت الإعلانات والرسائل",true],["delPost","حذف المنشورات",true],["delMsg","حذف رسائل الدردشة",true],["dm","مراسلة الطلاب",true],["mention","منشن @الكل",true],["lockChat","قفل وفتح الدردشة",false],["chatLocked","الكتابة أثناء قفل الدردشة",false],["poll","إنشاء استطلاعات الرأي",true],["relig","إدارة الركن الديني",false]];
 const can=k=>{if(!P)return false;if(isAdmin())return true;if(P.role!=="leader")return false;const v=(P.perms||{})[k];return v===undefined?!!(PERMS.find(x=>x[0]===k)||[])[2]:v===true};
 const todayStr=()=>new Date().toLocaleDateString("sv-SE");
 const err=e=>alert("تعذر تنفيذ العملية: "+(e.code||e.message));
@@ -140,13 +140,23 @@ W.pickVipImg=async el=>{
 };
 
 /* ---------- المحفوظات (Bookmarks) ---------- */
-const getBookmarks=()=>{try{return new Set(JSON.parse(localStorage.getItem("bm_posts")||"[]"))}catch(e){return new Set()}};
-W.toggleBm=id=>{
-  const s=getBookmarks();
-  if(s.has(id))s.delete(id);else s.add(id);
-  try{localStorage.setItem("bm_posts",JSON.stringify([...s]))}catch(e){}
-  toast(s.has(id)?"⭐ تم حفظ المنشور في محفوظاتك":"تمت الإزالة من المحفوظات");
+let bmSet=new Set();
+const localBm=()=>{try{return JSON.parse(localStorage.getItem("bm_posts")||"[]")}catch(e){return []}};
+const getBookmarks=()=>bmSet;
+const saveBm=()=>setDoc(doc(db,"bookmarks",U.uid),{ids:[...bmSet].slice(-500)});
+async function loadBm(){
+  bmSet=new Set(localBm());
+  try{
+    const x=await getDoc(doc(db,"bookmarks",U.uid)),old=localBm();
+    bmSet=new Set([...(x.exists()?x.data().ids||[]:[]),...old]);
+    if(old.length){await saveBm();localStorage.removeItem("bm_posts")}
+  }catch(e){}
+}
+W.toggleBm=async id=>{
+  if(bmSet.has(id))bmSet.delete(id);else bmSet.add(id);
+  toast(bmSet.has(id)?"⭐ تم حفظ المنشور في محفوظاتك":"تمت الإزالة من المحفوظات");
   render();
+  try{await saveBm()}catch(e){try{localStorage.setItem("bm_posts",JSON.stringify([...bmSet]))}catch(x){}}
 };
 
 /* ---------- نسخ/مشاركة منسقة ---------- */
@@ -203,6 +213,7 @@ function pendingView(){
 
 /* ---------- تحميل البيانات ---------- */
 async function load(){
+  await loadBm();
   const sAll=(await getDocs(collection(db,"subjects"))).docs.map(d=>({id:d.id,...d.data()}));
   const ah=allowedHalls();
   subjects=isAllHallsAdmin()?sAll:sAll.filter(s=>(s.halls||[]).some(h=>ah.includes(h)));
@@ -338,9 +349,9 @@ W.go=t=>{
   if(t==="home"){pollRes={};newCnt=0}
   if(t==="chat")chatNewCnt=0;
   if(t!=="chat"){if(unsubChat){unsubChat();unsubChat=null}if(unsubPin){unsubPin();unsubPin=null}}
-  tab=t;stuId=null;subForm=null;openId=null;addLead=null;curSub=null;curType="all";mpage=null;subSeg="subjects";curTask=null;folId=null;replyTo=null;msgSel=null;render();
+  tab=t;pmT=null;if(unsubPm){unsubPm();unsubPm=null}stuId=null;subForm=null;openId=null;addLead=null;curSub=null;curType="all";mpage=null;subSeg="subjects";curTask=null;folId=null;replyTo=null;msgSel=null;render();
 };
-function render(){if(folId)return folView();if(stuId)return stuView();if(curTask)return taskView();({home,subjects:subjectsView,chat:chatView,relig:religView,me})[tab]()}
+function render(){if(pmT)return pmView();if(folId)return folView();if(stuId)return stuView();if(curTask)return taskView();({home,subjects:subjectsView,chat:chatView,relig:religView,me})[tab]()}
 
 function searchBarHtml(){
   return `<div class="search-box">
@@ -408,7 +419,7 @@ function me(){
       can("post")&&["book","#8b85ff","نشر المواد","محاضرات وفينل","materials"],
       adm&&["book","#f59e0b","المواد","إضافة وتعديل","subjects"],
       adm&&["key","#f472b6","أكواد المدرجات","نسخ وتغيير","codes"],
-      can("approve")&&["users","#60a5fa","الطلاب",adm?"الطلبات والقايمة والأسئلة":"طلبات الانضمام","students"],
+      can("approve")&&["users","#60a5fa","الطلاب",adm?"الطلبات والقايمة والأسئلة":"الطلبات وقايمة طلابك","students"],
       adm&&["user","#2dd4bf","المقررين والصلاحيات","إضافة وتحكم","leaders"],
       adm&&["gear","#ff6b6b","الإعدادات","للمدير العام فقط","settings"]].filter(Boolean);
     shell(`${menuBtn("user","بياناتي","الاسم ورقم الموبايل","openPage('profile')")}
@@ -419,11 +430,19 @@ function me(){
     return;
   }
   shell(`<div class="card"><label>الاسم</label><input id="mn" value="${esc(P.name)}"><label>رقم الموبايل</label><input id="mp" value="${esc(P.phone)}" dir="ltr">
-  <p class="sub">${esc(U.email||"")}</p><button class="btn wide" onclick="saveMe()">حفظ</button></div>
+  <p class="sub">${esc(U.email||"")}</p><button class="btn wide" onclick="saveMe()">حفظ</button></div>${P.role==="student"?hallCard():""}
   <div class="card"><label class="sw"><input type="checkbox" ${isNudgeMuted()?"checked":""} onchange="toggleMuteNudge(this)"><i></i><span>كتم الرسائل التذكيرية في الرئيسية</span></label></div>
   ${notifCard()}`,{s:"حسابي",t:"بياناتي",back:"openPage(null)"});
 }
 
+const hallCard=()=>P.hallChanged?`<div class="card"><b>المدرج: ${P.hall}</b><p class="sub">غيّرت مدرجك قبل كده. لو محتاج تغيير تاني كلّم الإدارة.</p></div>`:`<div class="card"><b>تغيير المدرج</b><p class="sub">مسموح مرة واحدة بس. مدرجك الحالي: ${P.hall}</p>
+  <label>المدرج الجديد</label>${pick("nh",HALLS.filter(n=>n!==P.hall).map(n=>[n,n]),"")}<label>كود المدرج الجديد (من المقرر)</label><input id="nc" dir="ltr"><button class="btn wide" onclick="changeMyHall()">تغيير المدرج</button></div>`;
+W.changeMyHall=async()=>{
+  const hall=+$("#nh").value,code=$("#nc").value.trim();
+  if(!hall||!code)return alert("اختار المدرج واكتب الكود");
+  if(!confirm("هتنتقل لمدرج "+hall+" ومش هتقدر تغيّر تاني. متأكد؟"))return;
+  try{await updateDoc(doc(db,"users",U.uid),{hall,code,hallChanged:true});alert("تم تغيير المدرج");location.reload()}catch(e){alert("الكود غير صحيح أو حدث خطأ.")}
+};
 W.openPage=p=>{mpage=p;stuTab="req";subForm=null;addLead=null;openLead=null;stuId=null;render();scrollTo(0,0)};
 W.openSaved=()=>{showSavedOnly=true;searchQ="";tab="home";render()};
 W.saveMe=async()=>{try{const d={name:$("#mn").value.trim(),phone:$("#mp").value.trim()};await updateDoc(doc(db,"users",U.uid),d);Object.assign(P,d);alert("تم الحفظ");render()}catch(e){err(e)}};
@@ -470,10 +489,10 @@ async function manage(){
   }
   if(pg==="students"){
     head.t="الطلاب";
-    if(adm)h+=`<div class="seg">${[["req","الطلبات"],["all","كل الطلاب"],["q","الأسئلة"]].map(x=>`<button class="${stuTab===x[0]?"on":""}" onclick="setStuTab('${x[0]}')">${x[1]}</button>`).join("")}</div>`;
+    h+=`<div class="seg">${[["req","الطلبات"],["all",adm?"كل الطلاب":"طلابي"],...(adm?[["q","الأسئلة"]]:[])].map(x=>`<button class="${stuTab===x[0]?"on":""}" onclick="setStuTab('${x[0]}')">${x[1]}</button>`).join("")}</div>`;
     if(stuTab==="req")h+=`${autoCard()}<div id="pend"><p class="empty">جاري التحميل...</p></div>`;
-    else if(stuTab==="all"&&adm)h+=`<input id="stu_q" placeholder="🔎 الاسم أو الموبايل أو الإيميل" oninput="paintStudentsTable()">
-      ${pick("stu_h",[["all","الكل"],...HALLS.map(n=>[n,n])],"all","paintStudentsTable")}
+    else if(stuTab==="all")h+=`<input id="stu_q" placeholder="🔎 الاسم أو الموبايل أو الإيميل" oninput="paintStudentsTable()">
+      ${pick("stu_h",[["all","الكل"],...ah.map(n=>[n,n])],"all","paintStudentsTable")}
       <div id="stuTblBox"><p class="empty">جاري التحميل...</p></div>`;
     else if(adm)h+=`<div id="adminQs"><p class="empty">جاري التحميل...</p></div>`;
   }
@@ -523,8 +542,8 @@ async function manage(){
     <div class="row two"><button class="btn alt" onclick="approve('${d.id}')">قبول</button><button class="btn line-red" onclick="rejectU('${d.id}')">رفض</button></div></div>`}).join("")||'<p class="empty">مفيش طلبات جديدة</p>';
   }catch(e){if($("#pend"))$("#pend").innerHTML='<p class="empty">تعذر تحميل الطلبات</p>'}
 
+  if($("#stuTblBox"))loadAllStudents(false);
   if(adm){
-    if($("#stuTblBox"))loadAllStudents(false);
     if($("#adminsList"))loadAdminsAndLeaders();
     loadAdminQuestions();
     if(pg==="vip"){loadVipMsgs();loadVipList()}
@@ -581,8 +600,8 @@ W.loadAllStudents=async force=>{
   if(!force&&allStudentsCache.length)return paintStudentsTable();
   box.innerHTML='<p class="empty">جاري تحميل الطلاب...</p>';
   try{
-    const snap=await getDocs(collection(db,"users"));
-    allStudentsCache=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||"","ar"));
+    const snap=await getDocs(isAllHallsAdmin()||isAllLeader()?collection(db,"users"):query(collection(db,"users"),where("hall","in",allowedHalls())));
+    allStudentsCache=snap.docs.map(d=>({id:d.id,...d.data()})).filter(u=>isAdmin()||(u.role==="student"&&u.approved)).sort((a,b)=>(a.name||"").localeCompare(b.name||"","ar"));
     paintStudentsTable();
   }catch(e){box.innerHTML='<p class="empty">تعذر تحميل قائمة الطلاب</p>'}
 };
@@ -606,9 +625,9 @@ function stuView(){
   if(!u){stuId=null;return render()}
   const seen=u.lastSeen?.seconds?new Date(u.lastSeen.seconds*1000).toLocaleString("ar-EG"):"—";
   shell(`<div class="who">${av(u.name)}<b>${esc(u.name||"—")}</b><span class="sub">مدرج ${u.hall||"—"} • ${roleTxt(u)}</span></div>
-  <button class="btn wide big" onclick="msgStu('${u.id}')">إرسال رسالة</button>
+  ${can("dm")&&u.id!==U.uid?`<button class="btn wide big" onclick="msgStu('${u.id}')">إرسال رسالة</button>`:""}
   <div class="card">${[["الموبايل",u.phone],["البريد",u.email],["الحالة",u.approved?"مقبول":"انتظار"],["آخر ظهور",seen]].map(x=>`<div class="kv"><span class="sub">${x[0]}</span><span dir="auto">${esc(x[1]||"—")}</span></div>`).join("")}</div>
-  <label>تغيير المدرج</label><div class="opts">${HALLS.map(n=>`<button class="${u.hall===n?"on":""}" onclick="setHall('${u.id}',${n})">${n}</button>`).join("")}</div>`,{s:"كل الطلاب",t:"ملف الطالب",back:"closeStu()"});
+  ${isAdmin()?`<label>تغيير المدرج</label><div class="opts">${HALLS.map(n=>`<button class="${u.hall===n?"on":""}" onclick="setHall('${u.id}',${n})">${n}</button>`).join("")}</div>`:""}`,{s:isAdmin()?"كل الطلاب":"طلابي",t:"ملف الطالب",back:"closeStu()"});
 }
 W.setHall=async(id,n)=>{
   const u=allStudentsCache.find(x=>x.id===id);
@@ -616,7 +635,7 @@ W.setHall=async(id,n)=>{
   try{await updateDoc(doc(db,"users",id),{hall:n});u.hall=n;logAct("تغيير مدرج طالب",(u.name||id)+" إلى "+n);toast("✅ تم تغيير المدرج");render()}catch(e){err(e)}
 };
 const goDm=(id,name,hall)=>{dmIdx[id]={...(dmIdx[id]||{}),name,hall};markSeen(id);chatRoom="dm_"+id;tab="chat";mpage=null;replyTo=null;msgSel=null;chatView()};
-W.msgStu=id=>{const u=allStudentsCache.find(x=>x.id===id);stuId=null;if(u)goDm(id,u.name,u.hall)};
+W.msgStu=id=>{const u=allStudentsCache.find(x=>x.id===id);stuId=null;if(!u)return;isAdmin()?goDm(id,u.name,u.hall):openPm({id:U.uid+"_"+id,staff:U.uid,student:id,staffName:P.name,studentName:u.name,studentHall:u.hall},true)};
 
 /* ---------- المقررين ---------- */
 W.newLead=()=>{addLead={sel:null};render();scrollTo(0,0)};
@@ -743,8 +762,10 @@ W.openAsk=async pid=>{
 W.sendAsk=async pid=>{
   const text=$("#aq_text").value.trim();if(!text)return alert("اكتب السؤال أولاً");
   try{
-    const p=posts.find(x=>x.id===pid);
-    await addDoc(collection(db,"questions"),{postId:pid,postTitle:p?.title||"",uid:U.uid,name:P.name,hall:P.hall,text,reply:"",createdAt:serverTimestamp()});
+    const p=posts.find(x=>x.id===pid),ref=doc(collection(db,"questions")),b=writeBatch(db);
+    b.set(ref,{postId:pid,postTitle:p?.title||"",text,reply:"",createdAt:serverTimestamp()});
+    b.set(doc(db,"qmeta",ref.id),{uid:U.uid,name:P.name,hall:P.hall});
+    await b.commit();
     $("#aq_text").value="";
     toast("✅ تم إرسال سؤالك للأدمن");
     loadPostQuestions(pid);
@@ -754,14 +775,36 @@ async function loadPostQuestions(pid){
   const el=$("#aq_list");if(!el)return;
   try{
     const qs=(await getDocs(query(collection(db,"questions"),where("postId","==",pid)))).docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
-    el.innerHTML=qs.map(q=>`<div class="qbox"><b>${esc(q.name)}</b> <span class="sub">مدرج ${q.hall}</span><p>${esc(q.text)}</p>${q.reply?`<div class="qans"><b>👑 رد الإدارة:</b> ${esc(q.reply)}</div>`:""}${isAdmin()?`<button class="btn sm ghost" onclick="replyQ('${q.id}','${pid}')">${q.reply?"تعديل الرد":"رد"}</button>`:""}</div>`).join("")||'<p class="empty">لا توجد أسئلة بعد</p>';
+    el.innerHTML=qs.map(q=>`<div class="qbox"><b>طالب</b>${isAdmin()?` <span class="sub" data-who="${q.id}"></span>`:""}<p>${esc(q.text)}</p>${q.reply?`<div class="qans"><b>👑 رد الإدارة:</b> ${esc(q.reply)}</div>`:""}${isAdmin()?`<button class="btn sm ghost" onclick="replyQ('${q.id}','${pid}')">${q.reply?"تعديل الرد":"رد"}</button>`:""}</div>`).join("")||'<p class="empty">لا توجد أسئلة بعد</p>';
+    fillAskers(qs);
   }catch(e){el.innerHTML='<p class="empty">تعذر تحميل الأسئلة</p>'}
+}
+function fillAskers(qs){
+  if(!isAdmin())return;
+  qs.forEach(async q=>{
+    try{const m=await getDoc(doc(db,"qmeta",q.id)),x=m.exists()?m.data():q;
+      document.querySelectorAll(`[data-who="${q.id}"]`).forEach(e=>e.textContent=(x.name||"طالب")+(x.hall?" — مدرج "+x.hall:""))}catch(e){}
+  });
+}
+/* نقل أسماء الأسئلة القديمة لمكان لا يقرأه الطلاب */
+async function hideOldAskers(){
+  if(!isAdmin())return;
+  try{
+    for(const d of (await getDocs(collection(db,"questions"))).docs){
+      const q=d.data();if(q.name===undefined&&q.uid===undefined)continue;
+      const b=writeBatch(db);
+      b.set(doc(db,"qmeta",d.id),{uid:q.uid||"",name:q.name||"",hall:q.hall||0});
+      b.update(d.ref,{uid:deleteField(),name:deleteField(),hall:deleteField()});
+      await b.commit();
+    }
+  }catch(e){}
 }
 async function loadAdminQuestions(){
   const el=$("#adminQs");if(!el)return;
   try{
     const qs=(await getDocs(query(collection(db,"questions"),orderBy("createdAt","desc"),limit(50)))).docs.map(d=>({id:d.id,...d.data()}));
-    el.innerHTML=qs.map(q=>`<div class="card"><b>${esc(q.name)}</b> <span class="sub">مدرج ${q.hall} — ${esc(q.postTitle||"")}</span><p>${esc(q.text)}</p>${q.reply?`<div class="qans"><b>👑 الرد:</b> ${esc(q.reply)}</div>`:""}<button class="btn sm" onclick="replyQ('${q.id}','')">${q.reply?"تعديل الرد":"✍️ رد على الطالب"}</button></div>`).join("")||'<p class="empty">لا توجد أسئلة حالياً</p>';
+    el.innerHTML=qs.map(q=>`<div class="card"><b data-who="${q.id}">طالب</b> <span class="sub">${esc(q.postTitle||"")}</span><p>${esc(q.text)}</p>${q.reply?`<div class="qans"><b>👑 الرد:</b> ${esc(q.reply)}</div>`:""}<button class="btn sm" onclick="replyQ('${q.id}','')">${q.reply?"تعديل الرد":"✍️ رد على الطالب"}</button></div>`).join("")||'<p class="empty">لا توجد أسئلة حالياً</p>';
+    fillAskers(qs);
   }catch(e){el.innerHTML='<p class="empty">تعذر تحميل الأسئلة</p>'}
 }
 W.replyQ=async(qid,pid)=>{
@@ -819,7 +862,7 @@ function paintDot(){
   if(cb){let e=cb.querySelector(".dot");if(chatNewCnt){if(!e){e=document.createElement("em");e.className="dot";cb.appendChild(e)}e.textContent=chatNewCnt}else if(e)e.remove()}
 }
 function watchPosts(){
-  applyVip();watchMember();watchLock();watchFinal();watchMentions();watchRelig();watchPolls();watchMe();
+  applyVip();watchPm();hideOldAskers();watchMember();watchLock();watchFinal();watchMentions();watchRelig();watchPolls();watchMe();
   if(unsubPosts)unsubPosts();
   firstSnap=true;
   const ah=allowedHalls();
@@ -918,20 +961,90 @@ function watchMentions(){
 }
 W.addAll=()=>{const i=$("#cin");if(!i)return;if(!/^@الكل/.test(i.value))i.value="@الكل "+i.value;i.focus()};
 
+/* ---------- رسائل المقرر والطالب ---------- */
+const NOTE='<p class="note">رسائل التطبيق قد تراجعها الإدارة</p>';
+let pmT=null,pmList=[],unsubPm=null,unsubPmList=null,watchList=null;
+const tsec=x=>x.lastAt?.seconds||0;
+const pmRow=(t,title,label,fn)=>`<button class="card menu" onclick="${fn}"><i class="av">${esc((title||"؟")[0])}</i><div class="grow"><b>${esc(title)} <em class="tag">${esc(label)}</em></b><span>${esc(t.last||"")}</span></div></button>`;
+function watchPm(){
+  if(unsubPmList){unsubPmList();unsubPmList=null}
+  pmList=[];if(isAdmin())return;
+  let first=true;
+  unsubPmList=onSnapshot(query(collection(db,"pm"),where(P.role==="leader"?"staff":"student","==",U.uid)),snap=>{
+    if(!first)snap.docChanges().forEach(c=>{
+      const t=c.doc.data();
+      if(c.doc.metadata.hasPendingWrites||t.lastFrom===U.uid||!t.last||pmT?.id===c.doc.id)return;
+      alertNew("✉️ رسالة من "+(P.role==="leader"?t.studentName:"المقرر "+t.staffName)+": "+t.last,"✉️ رسالة خاصة");
+      if(tab!=="chat"){chatNewCnt++;paintDot()}
+    });
+    first=false;
+    pmList=snap.docs.map(d=>({id:d.id,...d.data({serverTimestamps:"estimate"})})).sort((a,b)=>tsec(b)-tsec(a));
+    if(tab==="chat"&&chatRoom==="mine"&&!pmT&&!folId&&!stuId&&!curTask)render();
+  },()=>{});
+}
+function myHub(chips){
+  const lead=P.role==="leader";
+  shell(`${chips}<p class="sub">رسائلي الخاصة</p>
+  ${pmRow({last:"رسائلك مع المدير"},"المدير العام","المدير",`setRoom('dm_${U.uid}')`)}
+  ${pmList.map(t=>pmRow(t,lead?t.studentName:t.staffName,lead?"مدرج "+t.studentHall:"مقرر",`openPmId('${t.id}')`)).join("")}
+  ${lead&&can("dm")?'<p class="sub">عشان تبدأ رسالة جديدة: حسابي ← الطلاب ← طلابي، واختار الطالب.</p>':""}${NOTE}`);
+}
+W.openPmId=id=>{const t=pmList.find(x=>x.id===id)||(watchList||[]).find(x=>x.id===id);if(t)openPm(t)};
+W.openPm=(t,isNew)=>{tab="chat";mpage=null;stuId=null;chatRoom=isAdmin()?"dms":"mine";pmT={...t,isNew};render();scrollTo(0,0)};
+W.openWatch=async()=>{
+  if(!isAdmin())return;
+  watchList=[];tab="chat";pmT={watch:true};render();
+  try{watchList=(await getDocs(collection(db,"pm"))).docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>tsec(b)-tsec(a))}catch(e){watchList=false}
+  if(pmT?.watch)render();
+};
+W.closePm=()=>{const w=isAdmin()&&pmT&&!pmT.watch;if(unsubPm){unsubPm();unsubPm=null}pmT=null;if(w)return openWatch();render()};
+function pmView(){
+  if(unsubPm){unsubPm();unsubPm=null}
+  if(pmT.watch)return shell((watchList===false?'<p class="empty">تعذر التحميل</p>':watchList.map(t=>pmRow(t,t.staffName+" ← "+t.studentName,"مدرج "+t.studentHall,`openPmId('${t.id}')`)).join("")||'<p class="empty">مفيش رسائل</p>'),{s:"للقراءة فقط",t:"رسائل المقررين",back:"closePm()"});
+  const t=pmT,mine=t.staff===U.uid||t.student===U.uid,id=t.id;
+  const head={s:!mine?"المقرر "+t.staffName:t.staff===U.uid?"مدرج "+t.studentHall:"مقرر",t:t.staff===U.uid||!mine?t.studentName:t.staffName,back:"closePm()"};
+  shell(`${NOTE}<div id="pmsgs" class="msgs"><p class="empty">ابدأ أول رسالة 👋</p></div>
+  ${mine?`<div class="row" style="margin-top:8px"><input id="pin_" maxlength="500" placeholder="اكتب رسالة..." style="flex:4" onkeydown="if(event.key==='Enter')sendPm()"><button class="btn" style="margin:5px 0" onclick="sendPm()">إرسال</button></div>`:'<p class="empty">للقراءة فقط، لا يمكن الإرسال هنا</p>'}`,head);
+  if(t.isNew&&!pmList.some(x=>x.id===id))return;
+  listenPm(id);
+}
+function listenPm(id){
+  if(unsubPm)unsubPm();
+  unsubPm=onSnapshot(query(collection(db,"pm",id,"msgs"),orderBy("createdAt","desc"),limit(60)),snap=>{
+    const el=$("#pmsgs");if(!el||pmT?.id!==id)return;
+    el.innerHTML=snap.docs.map(d=>d.data({serverTimestamps:"estimate"})).reverse().map(m=>`<div class="msg ${m.uid===(pmT.student===U.uid?U.uid:pmT.staff)?"me":""}"><b>${esc(m.uid===pmT.staff?"المقرر "+pmT.staffName:pmT.studentName)}</b>${esc(m.text)}<small>${tm(m)}</small></div>`).join("")||'<p class="empty">ابدأ أول رسالة 👋</p>';
+    el.scrollTop=el.scrollHeight;
+  },()=>{const el=$("#pmsgs");if(el)el.innerHTML='<p class="empty">تعذر تحميل الرسائل</p>'});
+}
+let pmBusy=false;
+W.sendPm=async()=>{
+  const i=$("#pin_"),text=i?.value.trim(),t=pmT;if(!text||!t||pmBusy)return;
+  pmBusy=true;
+  const ref=doc(db,"pm",t.id),up={last:text.slice(0,80),lastFrom:U.uid,lastAt:serverTimestamp()};
+  try{
+    if(t.staff===U.uid)await setDoc(ref,{...up,staff:t.staff,student:t.student,staffName:P.name,studentName:t.studentName,studentHall:t.studentHall},{merge:true});
+    else await updateDoc(ref,up);
+    await addDoc(collection(db,"pm",t.id,"msgs"),{uid:U.uid,text,createdAt:serverTimestamp()});
+    i.value="";t.isNew=false;listenPm(t.id);
+  }catch(e){err(e)}
+  pmBusy=false;
+};
+
 /* ---------- الدردشة ---------- */
-const roomName=r=>r==="all"?"💬 الكل":r==="dms"?"✉️ الخاص":isDm(r)?"✉️ المدير":"💬 مدرج "+r.slice(1);
-const chatRooms=()=>isAdmin()?["all",...allowedHalls().map(n=>"h"+n),"dms"]:["all",...allowedHalls().map(n=>"h"+n),"dm_"+U.uid];
+const roomName=r=>r==="all"?"💬 الكل":r==="dms"||r==="mine"?"✉️ الخاص":isDm(r)?"✉️ المدير":"💬 مدرج "+r.slice(1);
+const chatRooms=()=>["all",...allowedHalls().map(n=>"h"+n),isAdmin()?"dms":"mine"];
 const tm=m=>m.createdAt?.seconds?new Date(m.createdAt.seconds*1000).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}):"";
 W.setRoom=r=>{replyTo=null;msgSel=null;if(isAdmin()&&isDm(chatRoom))markSeen(chatRoom.slice(3));chatRoom=r;chatView()};
 function chatView(){
   const rooms=chatRooms(),adm=isAdmin();
-  if(!rooms.includes(chatRoom)&&!(adm&&isDm(chatRoom)))chatRoom=adm?"all":"h"+P.hall;
+  if(!rooms.includes(chatRoom)&&!isDm(chatRoom))chatRoom=adm?"all":"h"+P.hall;
   if(unsubPin){unsubPin();unsubPin=null}
-  const chips=`<div class="chips">${rooms.map(r=>`<button class="chip ${r===chatRoom||(r==="dms"&&isDm(chatRoom))?"on":""}" onclick="setRoom('${r}')">${roomName(r)}</button>`).join("")}</div>`;
+  const chips=`<div class="chips">${rooms.map(r=>`<button class="chip ${r===chatRoom||((r==="dms"||r==="mine")&&isDm(chatRoom))?"on":""}" onclick="setRoom('${r}')">${roomName(r)}</button>`).join("")}</div>`;
+  if(chatRoom==="mine"){if(unsubChat){unsubChat();unsubChat=null}return myHub(chips)}
   if(chatRoom==="dms"){if(unsubChat){unsubChat();unsubChat=null}return dmHub(chips)}
   const adminDm=adm&&isDm(chatRoom);
   shell(`<h2>${adminDm?"✉️ "+esc(dmName(chatRoom.slice(3))):"💬 الدردشة"}</h2>${chips}${adminDm?`<button class="chip" onclick="setRoom('dms')">⬅️ رجوع لقائمة الطلاب</button>`:""}
-  <div id="pinBar"></div>
+  <div id="pinBar"></div>${isDm(chatRoom)?NOTE:""}
   <div id="msgs" class="msgs"><p class="empty">جاري التحميل...</p></div>
   <div id="lockBar"></div><div id="replyBar"></div>
   <div class="row" style="margin-top:8px"><input id="cin" maxlength="500" placeholder="اكتب رسالة..." style="flex:4" onkeydown="if(event.key==='Enter')sendMsg()">${can("mention")&&!isDm(chatRoom)?`<button class="btn ghost" style="margin:5px 0" aria-label="منشن للجميع" onclick="addAll()">📣</button>`:""}<button id="sendBtn" class="btn" style="margin:5px 0" onclick="sendMsg()">إرسال</button></div>`);
@@ -955,7 +1068,7 @@ function chatView(){
   },()=>{const el=$("#msgs");if(el)el.innerHTML='<p class="empty">تعذر تحميل الدردشة. راجع قواعد Firestore.</p>'});
 }
 async function dmHub(chips){
-  shell(`<h2>✉️ الرسائل الخاصة</h2>${chips}<button class="chip" onclick="dmUsers=[];chatView()">🔄 تحديث القائمة</button><input id="dmq" placeholder="ابحث باسم الطالب أو رقمه" oninput="paintDm()"><div id="dmlist"><p class="empty">جاري التحميل...</p></div>`);
+  shell(`<h2>✉️ الرسائل الخاصة</h2>${chips}<button class="chip" onclick="openWatch()">متابعة رسائل المقررين</button> <button class="chip" onclick="dmUsers=[];chatView()">🔄 تحديث القائمة</button><input id="dmq" placeholder="ابحث باسم الطالب أو رقمه" oninput="paintDm()"><div id="dmlist"><p class="empty">جاري التحميل...</p></div>`);
   try{
     if(!dmUsers.length)dmUsers=(await getDocs(query(collection(db,"users"),where("role","==","student")))).docs.map(d=>({id:d.id,...d.data()}));
     dmIdx={};
@@ -1409,7 +1522,7 @@ const statsHtml=()=>`<div class="card"><div class="row"><div class="stat"><b>${c
 
 /* ---------- البداية ---------- */
 onAuthStateChanged(auth,async u=>{
-  U=u;P=null;clearInterval(pendT);clearVip();if(unsubMember){unsubMember();unsubMember=null}vipMember=false;
+  U=u;P=null;clearInterval(pendT);allStudentsCache=[];bmSet=new Set();pmT=null;watchList=null;if(unsubPm){unsubPm();unsubPm=null}if(unsubPmList){unsubPmList();unsubPmList=null}clearVip();if(unsubMember){unsubMember();unsubMember=null}vipMember=false;
   if(unsubPosts){unsubPosts();unsubPosts=null}
   if(unsubLock){unsubLock();unsubLock=null}
   if(unsubFinal){unsubFinal();unsubFinal=null}
